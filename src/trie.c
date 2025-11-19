@@ -16,7 +16,7 @@ NodoTrie *crear_nodo() {
     NodoTrie *nodo = (NodoTrie *)malloc(sizeof(NodoTrie));
     if (nodo == NULL) {
         perror("Error al asignar memoria para NodoTrie");
-        return NULL; // Devuelve NULL en caso de error
+        return NULL;
     }
     
     int i;
@@ -29,15 +29,18 @@ NodoTrie *crear_nodo() {
 }
 
 // Función auxiliar recursiva para crear el árbol completo de altura m.
-NodoTrie *crear_arbol_recursivo(int nivel, int m) {
+// CORRECCIÓN: 'm' y 'nivel' deberían ser size_t para consistencia, pero int funciona aquí si se maneja correctamente.
+NodoTrie *crear_arbol_recursivo(int nivel, size_t m) { 
     NodoTrie *nodo = crear_nodo();
     if (nodo == NULL) return NULL;
 
-    // Si no hemos llegado a las hojas (nivel < m - 1), creamos hijos recursivamente.
-    if (nivel < m - 1) {
+    // Si no hemos llegado a las hojas (nivel < m), creamos hijos recursivamente.
+    // El Trie para genes de tamaño M tiene M niveles (0 a M-1).
+    if (nivel < m) { 
         int i;
         for (i = 0; i < 4; i++) {
-            nodo->hijos[i] = crear_arbol_recursivo(nivel + 1, m);
+            // Pasamos 'm' como size_t, aunque la función auxiliar lo recibe como int
+            nodo->hijos[i] = crear_arbol_recursivo(nivel + 1, m); 
             if (nodo->hijos[i] == NULL) {
                 // Manejo de error: liberar lo que ya se creó si falla una rama.
                 int j;
@@ -50,28 +53,51 @@ NodoTrie *crear_arbol_recursivo(int nivel, int m) {
     return nodo;
 }
 
-NodoTrie *crear_arbol(int m) {
-    if (m <= 0) return NULL;
-    return crear_arbol_recursivo(0, m);
+// CORRECCIÓN: La firma debe coincidir con trie.h (size_t m)
+NodoTrie *crear_arbol(size_t m) {
+    if (m == 0) return NULL;
+    // La función auxiliar recursiva espera un int para 'nivel'
+    return crear_arbol_recursivo(0, m); 
 }
 
 // --- Listas Enlazadas (Posiciones) ---
 
-void insertar_posicion(ListaInt *head, int posicion) {
-    NodoLista *nuevo_nodo = (NodoLista *)malloc(sizeof(NodoLista));
+// CORRECCIÓN: La firma usa ListaPosiciones y el miembro 'posicion'
+void insertar_posicion(ListaPosiciones *cabeza_ptr, int posicion) {
+    // 1. Crear el nuevo nodo
+    PosicionNodo *nuevo_nodo = (PosicionNodo *)malloc(sizeof(PosicionNodo));
+    
     if (nuevo_nodo == NULL) {
-        perror("Error al asignar memoria para NodoLista");
-        exit(EXIT_FAILURE);
+        fprintf(stderr, "Error de memoria al crear nodo de posicion.\n");
+        return;
     }
     
-    nuevo_nodo->posicion = posicion;
-    nuevo_nodo->siguiente = *head; 
-    *head = nuevo_nodo;            
+    // CORRECCIÓN: El miembro se llama 'posicion' en trie.h
+    nuevo_nodo->posicion = posicion; 
+    nuevo_nodo->siguiente = NULL; 
+
+    // 2. Adjuntar a la lista:
+    
+    // Caso A: La lista está vacía
+    if (*cabeza_ptr == NULL) {
+        *cabeza_ptr = nuevo_nodo;
+        return;
+    }
+    
+    // Caso B: Recorrer hasta el final (la cola)
+    PosicionNodo *actual = *cabeza_ptr;
+    while (actual->siguiente != NULL) {
+        actual = actual->siguiente;
+    }
+    
+    // Conectar el último nodo existente al nuevo nodo
+    actual->siguiente = nuevo_nodo;
 }
 
-void liberar_lista(ListaInt lista) {
-    NodoLista *actual = lista;
-    NodoLista *temp;
+// CORRECCIÓN: Usar ListaPosiciones y PosicionNodo
+void liberar_lista(ListaPosiciones lista) {
+    PosicionNodo *actual = lista;
+    PosicionNodo *temp;
     while (actual != NULL) {
         temp = actual;
         actual = actual->siguiente;
@@ -96,43 +122,49 @@ void liberar_arbol(NodoTrie *nodo) {
 
 // --- Inserción de Genes (Carga) ---
 
-void insertar_gen(NodoTrie *raiz, const char *secuencia_gen, int m, int posicion) {
+void insertar_gen(NodoTrie *raiz, const char *secuencia_gen, size_t m, int posicion) {
     if (raiz == NULL) return;
     NodoTrie *actual = raiz;
-    int i, indice;
+    int indice;
 
-    for (i = 0; i < m; i++) {
+    for (size_t i = 0; i < m; i++) {
         indice = char_a_indice(secuencia_gen[i]);
+        
         if (indice == -1) {
-            fprintf(stderr, "Advertencia: Caracter '%c' invalido en la secuencia S. Omitiendo gen.\n", secuencia_gen[i]);
+            fprintf(stderr, "Advertencia: Caracter '%c' invalido. Omitiendo gen.\n", secuencia_gen[i]);
             return;
         }
         
-        // Moverse al hijo (el nodo debe existir porque el árbol fue pre-creado)
-        actual = actual->hijos[indice];
-        if (actual == NULL) {
-            // Error, no deberia suceder si crear_arbol_recursivo funcionó correctamente.
-            fprintf(stderr, "Error interno: Rama nula al insertar gen.\n");
-            return;
+        // ** CREAR EL NODO SI NO EXISTE (Lógica Dinámica) **
+        if (actual->hijos[indice] == NULL) {
+            actual->hijos[indice] = crear_nodo(); 
+            
+            if (actual->hijos[indice] == NULL) {
+                fprintf(stderr, "Error de memoria al crear nuevo nodo Trie.\n");
+                return;
+            }
         }
+        
+        // Moverse al siguiente nodo
+        actual = actual->hijos[indice];
     }
     
-    // 'actual' es la Hoja: registrar la posición y aumentar la frecuencia
-    insertar_posicion(&(actual->posiciones), posicion);
+    // Al finalizar el bucle, 'actual' es la hoja
+    insertar_posicion(&(actual->posiciones), posicion); 
     actual->frecuencia++;
 }
-
 // --- Búsqueda (bio search G) ---
 
-static NodoTrie *buscar_gen_nodo(NodoTrie *raiz, const char *gen, int m) {
+// CORRECCIÓN: Usar size_t m
+static NodoTrie *buscar_gen_nodo(NodoTrie *raiz, const char *gen, size_t m) { 
     NodoTrie *actual = raiz;
-    int i, indice;
+    int indice; // i debe ser size_t para ser coherente con el argumento m
     
     if (raiz == NULL) return NULL;
     
-    for (i = 0; i < m; i++) {
+    for (size_t i = 0; i < m; i++) {
         indice = char_a_indice(gen[i]);
-        // Si el gen tiene un caracter inválido o la rama está vacía (no debería)
+        // Si el gen tiene un caracter inválido o la rama está vacía 
         if (indice == -1 || actual->hijos[indice] == NULL) {
             return NULL; 
         }
@@ -141,18 +173,18 @@ static NodoTrie *buscar_gen_nodo(NodoTrie *raiz, const char *gen, int m) {
     return actual;
 }
 
-void buscar_gen(NodoTrie *raiz, const char *gen, int m) {
+// CORRECCIÓN: La firma debe coincidir con trie.h (size_t m)
+void buscar_gen(NodoTrie *raiz, const char *gen, size_t m) { 
     NodoTrie *hoja = buscar_gen_nodo(raiz, gen, m);
     
     if (hoja == NULL || hoja->frecuencia == 0) {
         printf("-1\n");
     } else {
-        // Imprimir las posiciones. Como insertamos al inicio, las imprimimos en orden inverso
-        // al de aparición en S (es aceptable).
-        NodoLista *actual = hoja->posiciones;
-        while (actual != NULL) {
-            printf("%d ", actual->posicion);
-            actual = actual->siguiente;
+        // CORRECCIÓN: Usar PosicionNodo y el miembro 'posicion'
+        PosicionNodo *actual_pos = hoja->posiciones;
+        while (actual_pos != NULL) {
+            printf("%d ", actual_pos->posicion);
+            actual_pos = actual_pos->siguiente;
         }
         printf("\n");
     }
@@ -161,11 +193,14 @@ void buscar_gen(NodoTrie *raiz, const char *gen, int m) {
 // --- Recorrido (bio max, bio min, bio all) ---
 
 // Función auxiliar para imprimir el gen y sus posiciones.
-static void imprimir_gen_posiciones(const char *gen, ListaInt posiciones) {
+// CORRECCIÓN: Usar ListaPosiciones
+static void imprimir_gen_posiciones(const char *gen, ListaPosiciones posiciones) {
     printf("%s ", gen);
-    NodoLista *actual = posiciones;
+    // CORRECCIÓN: Usar PosicionNodo
+    PosicionNodo *actual = posiciones; 
     while (actual != NULL) {
-        printf("%d ", actual->posicion);
+        // CORRECCIÓN: Usar el miembro 'posicion'
+        printf("%d ", actual->posicion); 
         actual = actual->siguiente;
     }
     printf("\n");
@@ -173,21 +208,20 @@ static void imprimir_gen_posiciones(const char *gen, ListaInt posiciones) {
 
 /*
  * Recorre recursivamente el Trie.
- * - Si operacion es NULL: Imprime todos los genes presentes ('bio all').
- * - Si operacion es "GET_MAX/MIN": Solo actualiza max_freq/min_freq.
- * - Si operacion es "REPORT_MAX/MIN": Imprime los genes que igualan la frecuencia target.
  */
-void recorrer_y_reportar(NodoTrie *nodo, char *prefijo, int nivel, int m, int *max_freq, int *min_freq, const char *operacion) {
+// CORRECCIÓN: La firma debe coincidir con trie.h (size_t m)
+void recorrer_y_reportar(NodoTrie *nodo, char *prefijo, int nivel, size_t m, int *max_freq, int *min_freq, const char *operacion) {
     if (nodo == NULL) return;
 
-    // Si hemos llegado a la hoja (nivel m-1)
-    if (nivel == m - 1) {
+    // Si hemos llegado a la hoja (nivel == m)
+    if (nivel == m) {
         if (nodo->frecuencia > 0) {
             
             // 1. Fase de CÁLCULO (MAX/MIN)
             if (strcmp(operacion, "GET_MAX") == 0) {
                 if (nodo->frecuencia > *max_freq) *max_freq = nodo->frecuencia;
             } else if (strcmp(operacion, "GET_MIN") == 0) {
+                // Solo inicializa min_freq si el gen actual es la primera frecuencia > 0
                 if (nodo->frecuencia < *min_freq || *min_freq == -1) *min_freq = nodo->frecuencia;
             }
             
@@ -203,7 +237,7 @@ void recorrer_y_reportar(NodoTrie *nodo, char *prefijo, int nivel, int m, int *m
         return;
     }
     
-    // Recorrer nodos internos (nivel < m-1)
+    // Recorrer nodos internos (nivel < m)
     const char bases[] = "ACGT";
     int i;
     for (i = 0; i < 4; i++) {

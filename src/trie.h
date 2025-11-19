@@ -6,15 +6,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h> // Necesario para asegurar que size_t esté definido
 
 // --- Estructura para la Lista de Posiciones ---
-// Cada nodo de la lista guarda la posición inicial de un gen.
-typedef struct NodoLista {
-    int posicion;
-    struct NodoLista *siguiente;
-} NodoLista;
+// Nota: Renombrada de 'NodoLista' a 'PosicionNodo' por claridad.
+typedef struct PosicionNodo {
+    int posicion; // <-- El miembro se llama 'posicion'
+    struct PosicionNodo *siguiente;
+} PosicionNodo;
 
-typedef NodoLista *ListaInt;
+// Nota: Renombrada de 'ListaInt' a 'ListaPosiciones' por claridad.
+typedef PosicionNodo *ListaPosiciones;
 
 // --- Estructura para el Nodo del Trie (Árbol 4-ario) ---
 typedef struct NodoTrie {
@@ -22,7 +24,7 @@ typedef struct NodoTrie {
     struct NodoTrie *hijos[4]; 
     
     // Almacenamiento en el nivel final
-    ListaInt posiciones;
+    ListaPosiciones posiciones; // Usar el nuevo typedef
     int frecuencia; 
 } NodoTrie;
 
@@ -33,16 +35,17 @@ int char_a_indice(char base);
 
 // Creación y Liberación
 NodoTrie *crear_nodo();
-NodoTrie *crear_arbol(int m);
+NodoTrie *crear_arbol(size_t m); // Coherente con g_tamano_gen (size_t)
 void liberar_arbol(NodoTrie *nodo);
-void liberar_lista(ListaInt lista);
+void liberar_lista(ListaPosiciones lista); // Usar el nuevo typedef
 
 // Inserción
-void insertar_posicion(ListaInt *head, int posicion);
-void insertar_gen(NodoTrie *raiz, const char *secuencia_gen, int m, int posicion);
+void insertar_posicion(ListaPosiciones *head, int posicion); // Usar el nuevo typedef
+void insertar_gen(NodoTrie *raiz, const char *secuencia_gen, size_t m, int posicion); // ¡Correcto!
 
 // Búsqueda (bio search)
-void buscar_gen(NodoTrie *raiz, const char *gen, int m);
+void buscar_gen(NodoTrie *raiz, const char *gen, size_t m); // CORRECCIÓN: Usar size_t para 'm'
 
 // Recorrido (bio max, bio min, bio all)
-void recorrer_y_reportar(NodoTrie *nodo, char *prefijo, int nivel, int m, int *max_freq, int *min_freq, const char *operacion);
+// CORRECCIÓN: Usar size_t para 'm'
+void recorrer_y_reportar(NodoTrie *nodo, char *prefijo, int nivel, size_t m, int *max_freq, int *min_freq, const char *operacion);
