@@ -21,7 +21,7 @@ El proceso de compilación está centralizado en el archivo `Makefile` (para ent
 
 ### 2.1. Compilar en Linux / macOS / WSL (`make`)
 
-Ejecuta el comando `make` en el directorio raíz del proyecto.
+Ejecuta el comando `make` en la carpeta compilers que esta en la raíz del proyecto.
 
 ```bash
 make
