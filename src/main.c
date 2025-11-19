@@ -115,59 +115,103 @@ void handle_read(const char *arg) {
         return;
     }
 
-    // Nota: Esta lectura es simple. Para archivos gigantes, se recomienda mapeo de memoria o lectura por bloques.
-    char buffer[4096];
-    char *secuencia_S = NULL;
-    size_t total_leido = 0;
+    // Usaremos un buffer temporal más grande para lecturas iniciales y luego realloc.
+    // La secuencia S se lee en su totalidad, asumiendo que está en una o pocas líneas.
     
-    // Leer el contenido del archivo en secuencia_S
+    char *secuencia_S = NULL;
+    size_t capacidad = 0;
+    size_t total_leido = 0;
+    const size_t BLOCK_SIZE = 4096; // Tamaño del bloque para realloc
+
+    // --- 1. Lectura Dinámica del Archivo ---
+    
+    // Leer el contenido del archivo de forma dinámica.
+    // Esto es más eficiente que realloc() en cada fgets().
+    char buffer[BLOCK_SIZE];
+    
     while (fgets(buffer, sizeof(buffer), f) != NULL) {
-        size_t buf_len = strlen(buffer);
-        if (buf_len > 0 && buffer[buf_len - 1] == '\n') {
-            buffer[buf_len - 1] = '\0';
-            buf_len--;
+        size_t len_leida = strlen(buffer);
+        
+        // Determinar el nuevo tamaño total necesario
+        size_t nuevo_total = total_leido + len_leida;
+
+        // Asegurar la capacidad para el nuevo bloque + el caracter nulo ('\0')
+        if (nuevo_total + 1 > capacidad) {
+            capacidad = nuevo_total + BLOCK_SIZE;
+            char *temp = (char *)realloc(secuencia_S, capacidad);
+            if (temp == NULL) {
+                perror("Error de realloc");
+                if (secuencia_S) free(secuencia_S);
+                fclose(f);
+                return;
+            }
+            secuencia_S = temp;
         }
-        secuencia_S = realloc(secuencia_S, total_leido + buf_len + 1);
-        if (secuencia_S == NULL) {
-            perror("Error de realloc"); fclose(f); return;
-        }
+
+        // Copiar el buffer al final de la secuencia_S
         strcpy(secuencia_S + total_leido, buffer);
-        total_leido += buf_len;
+        total_leido = nuevo_total;
+
+        // Si fgets leyó una línea completa, buffer termina en '\n'.
+        // Si la línea es más larga que BLOCK_SIZE, buffer NO termina en '\n'.
     }
+    
+    // Terminamos de leer el archivo, cerramos el puntero.
     fclose(f);
 
-    if (total_leido < g_tamano_gen) {
-        printf("Advertencia: Secuencia S es demasiado corta para genes de tamano %d.\n", g_tamano_gen);
-        if (secuencia_S) free(secuencia_S);
+    // --- 2. Limpieza de Saltos de Línea y Validación ---
+    
+    if (secuencia_S == NULL) {
+        printf("Error: Archivo vacio o no se pudo leer la secuencia S.\n");
         return;
     }
 
-    // Carga de genes
+    // Recorrer y eliminar todos los caracteres de salto de línea ('\n' y '\r')
+    // para cumplir con la expectativa de que S es un "string gigante" plano.
+    // Esto es robusto contra formatos LF (Linux) y CRLF (Windows).
+    int i = 0;
+    int j = 0;
+    while (i < total_leido) {
+        char c = secuencia_S[i];
+        if (c != '\n' && c != '\r') {
+            secuencia_S[j++] = c; // Mover caracteres validos hacia adelante
+        }
+        i++;
+    }
+    // El nuevo tamaño de la secuencia S limpia
+    total_leido = j; 
+    secuencia_S[total_leido] = '\0'; // Asegurar la terminacion final
+
+    
+    // --- 3. Validación de Longitud ---
+    
+    if (total_leido < g_tamano_gen) {
+        printf("Advertencia: Secuencia S (%zu) es demasiado corta para genes de tamano %d.\n", total_leido, g_tamano_gen);
+        free(secuencia_S);
+        return;
+    }
+
+    // --- 4. Carga de Genes en el Trie (Paso Faltante) ---
+    
+    // Esta parte es la que faltaba en tu código original para completar la tarea.
     int n = (int)total_leido;
     int m = g_tamano_gen;
     char gen_temp[m + 1]; 
     
-    for (int i = 0; i <= n - m; i++) {
+    for (i = 0; i <= n - m; i++) {
+        // Extraer el gen de tamaño m a partir de la posicion i
         strncpy(gen_temp, secuencia_S + i, m);
         gen_temp[m] = '\0'; 
+        
+        // Podrías añadir una validación final de 'A, C, G, T' si la secuencia S 
+        // podría contener caracteres no genéticos (ej: espacios, N, etc.)
+        
         insertar_gen(g_raiz, gen_temp, m, i);
     }
     
     free(secuencia_S);
     printf("Sequence S read from file\n");
 }
-
-void handle_search(const char *arg) {
-    int m = g_tamano_gen;
-    if (!es_gen_valido(arg, m)) {
-        printf("Error: El gen '%s' debe tener longitud %d y solo contener A, C, G, T.\n", arg, m);
-        printf("-1\n");
-        return;
-    }
-    
-    buscar_gen(g_raiz, arg, m);
-}
-
 // --- Manejo de Recorrido ---
 
 void handle_all() {

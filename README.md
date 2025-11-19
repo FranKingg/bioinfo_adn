@@ -4,35 +4,55 @@ Este proyecto implementa un sistema eficiente de búsqueda de patrones (genes) d
 
 -----
 
-## 1\. ⚙️ Requisitos del Sistema
+## 1\. ⚙️ Requisitos del Sistema y Compatibilidad
 
-Para compilar y ejecutar el programa, asegúrate de tener instalados:
+El programa está escrito en **C estándar**, pero su compilación requiere herramientas específicas que varían según el sistema operativo.
 
-  * **Compilador de C:** Un compilador compatible con el estándar C99 o posterior (se recomienda **GCC**).
-  * **Utilidad Make:** Necesaria para automatizar el proceso de compilación a través del `Makefile`.
+| Sistema Operativo | Herramientas Requeridas | Método de Compilación |
+| :--- | :--- | :--- |
+| **Linux / macOS** | **GCC** y **Utilidad `make`** (vienen instalados por defecto). | Usar `make` en la terminal. |
+| **Windows** | **GCC** y una **Shell Compatible** (MinGW/MSYS2 o WSL). | Usar el script `MAKE.bat` o `make` dentro del entorno GNU. |
 
 -----
 
 ## 2\. 🛠️ Compilación del Programa
 
-El proceso de compilación está centralizado en el archivo `Makefile`.
+El proceso de compilación está centralizado en el archivo `Makefile` (para entornos Unix) y el script `MAKE.bat` (para Windows).
 
-### 2.1. Compilar (`make`)
+### 2.1. Compilar en Linux / macOS / WSL (`make`)
 
-Ejecuta el comando `make` en el directorio raíz del proyecto. Esto compilará los archivos `main.c` y `trie.c`, generando el ejecutable principal.
+Ejecuta el comando `make` en el directorio raíz del proyecto.
 
 ```bash
 make
 ```
 
-**Resultado:** Se creará el archivo ejecutable llamado `./bio`.
+**Resultado:** Se creará el ejecutable llamado `./bio`.
 
-### 2.2. Limpiar (`make clean`)
+### 2.2. Compilar en Windows (`MAKE.bat`)
 
-Este comando elimina el ejecutable `./bio` y cualquier archivo objeto (`.o`) temporal, preparando el directorio para una compilación fresca o para el envío final.
+Si estás utilizando la terminal de Windows (**Símbolo del Sistema** o **PowerShell**), debes tener **GCC** accesible en la variable PATH y usar el script.
+
+| Comando | Acción |
+| :--- | :--- |
+| `MAKE` | Compila el programa, generando el ejecutable `bio.exe`. |
+| `MAKE CLEAN` | Elimina el ejecutable y archivos temporales. |
 
 ```bash
+# Ejemplo de compilación en CMD/PowerShell
+MAKE
+```
+
+### 2.3. Limpiar
+
+Este comando elimina el ejecutable (`./bio` o `bio.exe`) y cualquier archivo objeto (`.o`).
+
+```bash
+# Para Linux/macOS/WSL
 make clean
+
+# Para Windows (si usas el script)
+MAKE CLEAN
 ```
 
 -----
@@ -41,22 +61,19 @@ make clean
 
 Una vez compilado, ejecuta el programa y espera comandos interactivos con el prefijo `>bio`.
 
-```bash
-./bio
-```
+  * **Linux / macOS / WSL:** `./bio`
+  * **Windows (CMD / PowerShell):** `bio.exe`
 
 ### 3.1. Iniciar el Sistema (`start`)
 
-Este es el primer comando obligatorio. Define la longitud ($m$) de los genes que se buscarán, inicializando la estructura del Trie con esa profundidad.
-
 | Comando | Parámetros | Descripción |
 | :--- | :--- | :--- |
-| `bio start <m>` | `<m>`: Tamaño del gen (entero positivo). | Crea la estructura del **Trie** con una altura igual a $m$. |
+| `bio start <m>` | `<m>`: Tamaño del gen. | Crea la estructura del **Trie** con una altura igual a $m$. |
 | **Ejemplo** | `>bio start 4` | Inicializa el sistema para buscar genes de 4 bases. |
 
 ### 3.2. Cargar la Secuencia (`read`)
 
-Procesa un archivo de texto que contiene la secuencia genética $S$. El programa recorre $S$ e inserta la posición de cada subcadena de longitud $m$ en el nodo hoja correspondiente del Trie.
+El programa lee el archivo, limpia los caracteres de fin de línea (`\n`, `\r`) para garantizar la compatibilidad entre sistemas operativos y carga las subcadenas en el Trie.
 
 | Comando | Parámetros | Descripción |
 | :--- | :--- | :--- |
@@ -76,19 +93,16 @@ Una vez que el Trie está cargado, puedes realizar varias consultas de frecuenci
 
 ### 3.4. Finalizar y Limpiar (`exit`)
 
-Este comando es **crítico** para la gestión de la memoria.
-
 | Comando | Descripción |
 | :--- | :--- |
-| `bio exit` | Llama a la función `liberar_arbol()`, liberando toda la memoria dinámica (Nodos Trie y Listas Enlazadas), y cierra el programa. |
+| `bio exit` | Llama a la función `liberar_arbol()`, liberando toda la memoria dinámica (Nodos Trie y Listas Enlazadas), y cierra el programa. **CRÍTICO para evitar fugas de memoria.** |
 
 -----
 
 ## 4\. 📝 Ejemplo de Sesión Completa
 
-A continuación, se muestra un flujo de comandos de ejemplo:
-
 ```bash
+# Iniciar, cargar y consultar (igual en todos los sistemas)
 >bio start 2
 Tree created with height 2
 >bio read adn.txt
@@ -106,6 +120,7 @@ AC 1
 CT 2
 GA 6
 GC 9
+TA 0 3
 >bio all
 AA 4 7
 AC 1
